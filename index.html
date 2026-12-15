@@ -68,6 +68,35 @@ li+li{margin-top:8px}
 .skinTitle{margin:0 0 10px;font-size:15px;line-height:1.4}
 .skins .day{background:linear-gradient(145deg,#f3ffec,#abe788);color:#205537;box-shadow:inset 0 -4px #80ce70,0 3px #224e4a}
 .skins .night{color:#fff;background:linear-gradient(145deg,#075877,#301665 60%,#982493);box-shadow:inset 0 -4px #361654,0 3px #19214c;text-shadow:0 0 6px #cb59ff}
+.mixer{margin:21px 0 16px;background:#e6f2fc;border:1px solid #c3dcf2;border-radius:16px;padding:13px 15px 8px;text-align:left;font-size:16px}
+.mixrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mixrow:last-child{border-top:1px solid #7994b64a;padding:8px 0 2px}
+.track{display:flex;align-items:center;gap:9px}
+.track small{display:block;font:700 11px/1.6 monospace;letter-spacing:.12em;color:#476991}
+.meters{display:flex;align-items:center;gap:3px;height:36px}
+.meters i{display:block;width:3px;border-radius:3px;background:#0879d9;height:9px}
+.meters i:nth-child(2){height:26px;animation-delay:-.28s}
+.meters i:nth-child(3){height:17px;animation-delay:-.46s}
+.meters i:nth-child(4){height:33px;animation-delay:-.16s}
+.meters i:nth-child(5){height:13px;animation-delay:-.37s}
+.mixer.active .meters i{animation-name:meter;animation-duration:.54s;animation-iteration-count:infinite;animation-direction:alternate}
+.mixer:not(.active) .meters{opacity:.4}
+@keyframes meter{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.toggle{background:#5b708f;color:white;font-weight:700;font-size:14px;min-width:77px;height:34px;padding:0 8px;border-radius:20px;display:flex;align-items:center;justify-content:space-between;gap:5px}
+.toggle:after{content:"";background:white;width:21px;height:21px;border-radius:50%}
+.toggle[aria-pressed=false]{flex-direction:row-reverse}
+.toggle[aria-pressed=true]{background:#0872ca}
+.mixvol{display:flex;align-items:center;gap:9px;font-size:14px;margin:3px 0 6px}
+.mixvol input{flex:1;min-width:0;height:34px;accent-color:#0872ca;touch-action:pan-y}
+.mixvol output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.panel summary{cursor:pointer;font-size:16px;padding:5px}
+.panel details .rules{margin:8px 0}
+.cyber .mixer{background:#080f27;border-color:#435489;border-radius:10px}
+.cyber .track small{color:#b0c5eb}
+.cyber .toggle[aria-pressed=true]{background:#106582;border:1px solid #64e9ff}
+.cyber .meters i{background:#65efff;box-shadow:0 0 5px #32edff77}
+.cyber .mixvol input{accent-color:#56efff}
+@media(prefers-reduced-motion:reduce){.mixer.active .meters i{animation:none}}
 body.cyber{background:#070820;color:#e1faff}
 .cyber .btn,.cyber .meter{color:#e2faff;border:2px solid #49eafc;border-radius:10px;background:linear-gradient(165deg,#203569,#0a122f 80%);box-shadow:inset 0 -4px #0b2750,inset 0 1px #9fffff94,0 4px #064365,0 0 13px #04d4ff52;text-shadow:0 0 7px #28dfff60}
 .cyber .btn:disabled{color:#7690a8;border-color:#45587a;box-shadow:none}
@@ -935,26 +964,204 @@ function makeQueues(lines,seed){
   };
   return lines.map(line=>waitingRows(line,rnd));
 }
-let progress={level:"0",done:[],sound:true};
+let progress={level:"0",done:[],sound:true,music:true,volume:50};
 const saveKey="bus-plaza-jp-v1";
 try{
   const saved=JSON.parse(localStorage.getItem(saveKey));
   if(saved&&Array.isArray(saved.done)&&/^\d+$/.test(saved.level)){
     const done=new Set(saved.done.map(String).filter(i=>/^\d+$/.test(i)));
     if(saved.sampleDone)done.add("49");
-    progress={level:String(saved.level),done:[...done],sound:saved.sound!==false};
+    progress={level:String(saved.level),done:[...done],sound:saved.sound!==false,
+      music:typeof saved.music==="boolean"?saved.music:saved.sound!==false,
+      volume:Number.isFinite(saved.volume)?Math.max(0,Math.min(100,saved.volume)):50};
   }
 }catch{}
 function save(){try{localStorage.setItem(saveKey,JSON.stringify(progress))}catch{}}
-function sound(notes){
-  if(!progress.sound)return;
+// SIGNAL 1080 — two beats per passenger spacing. Audio time is independent of FPS.
+const tick=CRUISE/8000;
+function signalSynth(ac,out){
+  const noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
+  const data=noise.getChannelData(0);
+  let rng=0x7245a1;
+  function random(){
+    rng=(Math.imul(rng,1664525)+1013904223)>>>0;
+    return rng/4294967296;
+  }
+  for(let i=0;i<data.length;i++)data[i]=random()*2-1;
+  const dry=ac.createGain(),send=ac.createGain();
+  dry.connect(out);
+  // Two quiet, filtered reflections. Only the higher voices enter this field.
+  for(const [beats,pan,level] of [[3,-.68,.24],[5,.69,.145]]){
+    const delay=ac.createDelay(),lp=ac.createBiquadFilter(),gain=ac.createGain(),p=ac.createStereoPanner();
+    delay.delayTime.value=tick*beats;lp.frequency.value=3400;gain.gain.value=level;p.pan.value=pan;
+    send.connect(delay).connect(lp).connect(gain).connect(p).connect(out);
+  }
+  function voice(src,t,attack,length,amp,pan,wet){
+    const g=ac.createGain(),p=ac.createStereoPanner();
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(amp,t+attack);
+    g.gain.exponentialRampToValueAtTime(.00001,t+length);
+    g.gain.linearRampToValueAtTime(0,t+length+.003);
+    p.pan.value=pan;src.connect(g).connect(p).connect(dry);
+    if(wet)p.connect(send);
+  }
+  function tone(t,hz,dur,amp,pan=0,attack=.003,bend=1,wet=true){
+    const osc=ac.createOscillator();
+    osc.type="sine";
+    osc.frequency.setValueAtTime(hz*bend,t);
+    if(bend!==1)osc.frequency.exponentialRampToValueAtTime(hz,t+Math.min(.055,dur*.68));
+    voice(osc,t,attack,dur,amp,pan,wet);
+    osc.start(t);osc.stop(t+dur+.005);
+  }
+  function grain(t,hz,dur,amp,pan,q=.9){
+    const s=ac.createBufferSource(),f=ac.createBiquadFilter();
+    s.buffer=noise;f.type="bandpass";f.frequency.value=hz;f.Q.value=q;
+    s.connect(f);voice(f,t,Math.min(.001,dur*.11),dur,amp,pan,false);
+    s.start(t,random()*(.98-dur));s.stop(t+dur+.005);
+  }
+  // A packet of stepped, gated noise. Change the bit clock midway through
+  // each burst, then remove the DC and the brittle top octave.
+  function packet(t,duration,pan,amp){
+    const s=ac.createBufferSource(),hp=ac.createBiquadFilter(),lp=ac.createBiquadFilter();
+    const buffer=ac.createBuffer(1,Math.ceil(duration*ac.sampleRate),ac.sampleRate);
+    const samples=buffer.getChannelData(0);
+    let phase=0,bit=0;
+    for(let j=0;j<samples.length;j++){
+      const time=j/ac.sampleRate,u=time/duration;
+      phase+=(u<.45?3400:8700)/ac.sampleRate;
+      if(phase>=1){phase--;bit=random()<.5?-1:1}
+      const gate=(time*(u<.68?78:156))%1;
+      samples[j]=gate<.39?bit*Math.sin(gate*PI/.39):0;
+    }
+    s.buffer=buffer;hp.type="highpass";hp.frequency.value=850;
+    lp.frequency.setValueAtTime(6600,t);lp.frequency.exponentialRampToValueAtTime(1450,t+duration);
+    s.connect(hp).connect(lp);
+    voice(lp,t,duration*.41,duration*1.3,amp,pan,true);
+    s.start(t);
+  }
+  // Four 8-bar scenes. A few notes are displaced on every pass.
+  const pitches=[
+    [8,0,0,0,0,12,0,0,0,0,0,9,0,0,0,0],
+    [0,0,9,0,0,0,0,0,6,0,0,0,0,16,0,0],
+    [0,0,0,0,0,0,0,12,0,0,0,0,0,0,8,0],
+    [0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+  ];
+  return function playStep(step,t){
+    const bar=Math.floor(step/16),i=step%16,scene=(bar>>3)%4,b=bar%8;
+    const base=[55,55,55,55,48.9994,48.9994,55,55][b];
+    const side=bar%2?1:-1;
+    const gap=b===7&&i>=9;
+    if(gap)return;
+    if(i===0&&b%2===0){
+      // Near unison creates a slow beat in the sustained partials.
+      const f=[165,220,146.998,165][b/2]*(scene===2?2:1);
+      tone(t,f,6.1,.047,-.42,.68,1,false);
+      tone(t+.06,f+.57,6.4,.042,.42,.74,1,false);
+    }
+    if(scene!==2||b>=4){
+      const pulse=[[0,6,10],[0,7,12],[0,10],[0,3,8,14]][(b+scene)%4];
+      if(pulse.includes(i)){
+        const strong=i===0,d=strong?1.19:.68;
+        tone(t,base,d,strong?.34:.21,0,.004,strong?2.52:1.44,false);
+        tone(t,base*2,d*.99,strong?.118:.075,0,.008,1.045,false);
+        tone(t,base*4,.18,.04,side*.08,.002,1.28,false);
+        grain(t,1250,.045,.13,side*.16);
+      }
+    }
+    const offset=(bar>>5)%4;
+    const ratio=pitches[(b+offset)%4][i];
+    if(ratio){
+      const hz=base*ratio*(scene===2?1.5:1);
+      const dur=b%2?.62:1.35;
+      tone(t,hz,dur,.086,side*.3,.006);
+      tone(t+.011,hz*2.003,.27,.019,-side*.49);
+      if(scene===3||b===6)tone(t+tick*1.5,hz*.75,.48,.036,-side*.61);
+    }
+    if(i===4||i===12){
+      grain(t,scene===2?2650:5200,.14,.082,side*.35);
+      tone(t,base*22,.047,.037,-side*.23,.0008,1.56,false);
+    }
+    // Dry pinpricks and tiny stereo ratchets against the slower grid.
+    if((step*5+bar)%11<2||i===3||i===14){
+      const pan=random()*1.5-.75;
+      grain(t,2900+random()*4700,.018+random()*.045,.105+random()*.095,pan);
+      if(i===14||random()<.24){
+        const count=scene===1?6:3;
+        for(let j=1;j<=count;j++)grain(t+j*tick/(count+1),5750-j*455,.016,.18/(1+j*.29),-pan+j*.04);
+      }
+    }
+    if(i===8&&b%2){
+      grain(t,1650,.58,.094,side*.65,3.4);
+      tone(t,base*3,.78,.063,-side*.35,.04,1.007);
+    }
+    if((i===12&&b%4===0)||(i===5&&b%4===3)){
+      packet(t+tick*.5,tick*1.8,side*.74,.066);
+      packet(t+tick*2,tick*.55,-side*.62,.048);
+    }
+    if(i===9&&b%4===2){
+      packet(t,tick*3.5,-side*.42,.053);
+      tone(t+tick,base*4,1.7,.037,side*.54,.23,1.015);
+    }
+    if(i===0&&scene===2)packet(t,tick*2.5,-side*.7,.044);
+    if(scene===1&&i%4===2)tone(t,base*(i===6?9:6),.108,.045,side*.6,.002,1.02);
+    if(scene===2&&i===0)grain(t,3300,.78,.07,side*.36,2.6);
+  };
+}
+let musicGain,playStep,beatTimer,nextBeat=0,beatIndex=0;
+function pump(){
+  const now=audio.currentTime;
+  if(nextBeat<now)nextBeat=now+.025;
+  while(nextBeat<now+.29){
+    playStep(beatIndex++,nextBeat);
+    nextBeat+=tick;
+  }
+}
+function musicLevel(){
+  return progress.music&&progress.volume>0?progress.volume/100:0;
+}
+function updateMusic(){
+  const level=musicLevel();
+  if(!audio||document.hidden)return;
+  if(level&&!musicGain){
+    musicGain=audio.createGain();musicGain.gain.value=0;
+    musicGain.connect(audio.destination);
+    playStep=signalSynth(audio,musicGain);
+  }
+  if(!musicGain)return;
+  musicGain.gain.setTargetAtTime(level,audio.currentTime,.023);
+  if(level&&!beatTimer){
+    nextBeat=audio.currentTime+.04;
+    pump();beatTimer=setInterval(pump,80);
+  }else if(!level&&beatTimer){
+    clearInterval(beatTimer);beatTimer=null;
+  }
+}
+function unlockAudio(){
+  if(document.hidden||(!progress.sound&&!musicLevel()))return;
   try{
     audio ||= new (window.AudioContext||window.webkitAudioContext)();
-    if(audio.state==="suspended")audio.resume();
+    if(audio.state!=="running")audio.resume().catch(()=>{});
+    if(!beatTimer)updateMusic();
+  }catch{}
+}
+document.addEventListener("pointerup",unlockAudio,true);
+document.addEventListener("keydown",unlockAudio,true);
+document.addEventListener("visibilitychange",()=>{
+  if(!audio)return;
+  if(document.hidden){
+    clearInterval(beatTimer);beatTimer=null;
+    audio.suspend().catch(()=>{});
+  }else unlockAudio();
+});
+function sound(notes){
+  if(!progress.sound||document.hidden)return;
+  try{
+    unlockAudio();
+    if(!audio)return;
     notes.forEach((hz,i)=>{
       const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+.074*i;
       osc.type="sine";osc.frequency.value=hz;
-      gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.085,t+.012);
+      gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(musicLevel() ? .047 : .085,t+.012);
       gain.gain.exponentialRampToValueAtTime(.0001,t+.21);
       osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.22);
     });
@@ -1516,14 +1723,25 @@ function modal(type,page=level/10n){
     else hide();
   }
   const actions={close:resume,undo,restart:()=>start(level,true),levels:()=>modal("levels"),
-    next:()=>start(level+1n),audio:()=>{progress.sound=!progress.sound;save();sound([659,784]);modal("settings")}};
+    next:()=>start(level+1n)};
   function button(key,text,theme=""){return '<button data-do="'+key+'" class="btn '+theme+'">'+text+'</button>'}
   if(type==="settings"){
     title="遊び方・設定";
     actions.day=()=>setGraphics("default",true);
     actions.night=()=>setGraphics("cyber",true);
-    html='<ol class="rules"><li>矢印の先が空いたバスをタップ。定員は小型6人、中型9人、大型12人です。</li><li>乗り場が空いていれば同じ色も続けて出せます。先に着いたバスから順に乗せます。</li><li>下の横断歩道で同じ色のバスに乗り、満員で出発。乗った人数だけ列の先頭から補充します。</li><li>待ち列は同じ色が6人・9人・12人ずつ。レベル6からは左右から入ります。全員乗せるとクリア！</li></ol>'+
-    button("audio","効果音　"+(progress.sound?"オン":"オフ"))+button("levels","レベル選択")+button("close","ゲームに戻る","blue");
+    actions.music=()=>{
+      progress.music=!musicLevel();
+      if(progress.music&&!progress.volume)progress.volume=50;
+      unlockAudio();updateMusic();refreshMixer();save();
+    };
+    actions.audio=()=>{progress.sound=!progress.sound;save();sound([659,784]);refreshMixer()};
+    html='<section class="mixer" aria-label="サウンド">'+
+      '<div class="mixrow"><div class="track"><span class="meters" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div>音楽<small>SIGNAL 1080</small></div></div>'+
+      '<button class="toggle" data-do="music" aria-label="音楽"></button></div>'+
+      '<label class="mixvol">音量<input type="range" aria-label="音楽の音量" id="volume" min="0" max="100"><output for="volume"></output></label>'+
+      '<div class="mixrow">効果音<button class="toggle" data-do="audio" aria-label="効果音"></button></div></section>'+
+      '<details><summary>遊び方</summary><ol class="rules"><li>矢印の先が空いたバスをタップ。定員は小型6人、中型9人、大型12人です。</li><li>乗り場が空いていれば同じ色も続けて出せます。先に着いたバスから順に乗せます。</li><li>下の横断歩道で同じ色のバスに乗り、満員で出発。乗った人数だけ列の先頭から補充します。</li><li>待ち列は同じ色が6人・9人・12人ずつ。レベル6からは左右から入ります。全員乗せるとクリア！</li></ol></details>'+
+      button("levels","レベル選択")+button("close","ゲームに戻る","blue");
     html='<p class="skinTitle">グラフィック</p><div class="skins" role="group" aria-label="グラフィック">'+
       '<button class="btn day" data-do="day" aria-pressed="'+!cyber+'">デフォルト</button>'+
       '<button class="btn night" data-do="night" aria-pressed="'+cyber+'">サイバーパンク</button></div>'+html;
@@ -1561,6 +1779,14 @@ function modal(type,page=level/10n){
   panel.innerHTML='<h1 id="title">'+title+"</h1>"+html;
   layer.hidden=false;ui.inert=true;
   panel.querySelectorAll("button").forEach(btn=>btn.onclick=actions[btn.dataset.do]);
+  if(type==="settings"){
+    refreshMixer();
+    $("#volume").oninput=e=>{
+      progress.volume=Number(e.target.value);
+      progress.music=progress.volume>0;
+      unlockAudio();updateMusic();refreshMixer();save();
+    };
+  }
   if(type==="levels"){
     panel.querySelector('[data-do="prevPage"]').disabled=page===0n;
     const input=panel.querySelector("input");
@@ -1575,6 +1801,16 @@ function modal(type,page=level/10n){
     };
   }
   panel.querySelector("button").focus({preventScroll:true});
+}
+function refreshMixer(){
+  const active=musicLevel()>0;
+  $(".mixer").classList.toggle("active",active);
+  $("#volume").value=progress.volume;
+  $(".mixvol output").value=progress.volume+"%";
+  for(const [key,on] of [["music",active],["audio",progress.sound]]){
+    const control=panel.querySelector('[data-do="'+key+'"]');
+    control.setAttribute("aria-pressed",String(on));control.textContent=on?"オン":"オフ";
+  }
 }
 $("#stage").onclick=()=>modal("levels");
 $("#again").onclick=()=>modal("restart");
