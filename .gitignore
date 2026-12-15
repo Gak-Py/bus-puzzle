@@ -1,0 +1,8 @@
+# Only publish the browser game and its public documentation.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/.github/
+/.github/*
+!/.github/README.md
