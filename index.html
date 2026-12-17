@@ -57,6 +57,10 @@ p{margin:13px 0 20px;line-height:1.85;font-size:16px}
 .quick{margin:16px 0 20px}
 .quick .btn{flex:1;padding:0 2px 3px}
 .summary{font-size:15px;margin:0 0 15px;color:#44688d}
+.saveNote{font-size:14px;color:#206c55;line-height:1.55;margin:-7px 0 17px}
+.saveNote.failed{color:#a63f20}
+.cyber .saveNote{color:#68efd7}
+.cyber .saveNote.failed{color:#ffb89c}
 h1{overflow-wrap:anywhere}
 .rules{font-size:15px;text-align:left;padding:14px 14px 14px 34px;border-radius:18px;background:#e6f2fc;line-height:1.65}
 li+li{margin-top:8px}
@@ -966,17 +970,63 @@ function makeQueues(lines,seed){
 }
 let progress={level:"0",done:[],sound:true,music:true,volume:50};
 const saveKey="bus-plaza-jp-v1";
-try{
-  const saved=JSON.parse(localStorage.getItem(saveKey));
+let savedOK=false;
+function parseProgress(raw){
+  let saved;
+  try{saved=JSON.parse(raw)}catch{return null}
   if(saved&&Array.isArray(saved.done)&&/^\d+$/.test(saved.level)){
     const done=new Set(saved.done.map(String).filter(i=>/^\d+$/.test(i)));
     if(saved.sampleDone)done.add("49");
-    progress={level:String(saved.level),done:[...done],sound:saved.sound!==false,
+    return {level:String(saved.level),done:[...done],sound:saved.sound!==false,
       music:typeof saved.music==="boolean"?saved.music:saved.sound!==false,
       volume:Number.isFinite(saved.volume)?Math.max(0,Math.min(100,saved.volume)):50};
   }
-}catch{}
-function save(){try{localStorage.setItem(saveKey,JSON.stringify(progress))}catch{}}
+  return null;
+}
+try{progress=parseProgress(localStorage.getItem(saveKey))||progress}catch{}
+// A tab opened before another win must not erase that win on its next save.
+function mergeClears(other){
+  if(other)progress.done=[...new Set([...progress.done,...other.done])];
+}
+function save(){
+  try{
+    mergeClears(parseProgress(localStorage.getItem(saveKey)));
+    localStorage.setItem(saveKey,JSON.stringify(progress));
+    savedOK=true;
+  }catch{savedOK=false}
+}
+window.addEventListener("storage",event=>{
+  if(event.key!==saveKey||!event.newValue)return;
+  const other=parseProgress(event.newValue);
+  if(!other)return;
+  mergeClears(other);
+  // Concurrent writes can race. Repair only the completion list, preserving
+  // the last active tab's settings and selected level.
+  if(progress.done.length>other.done.length){
+    try{
+      const latest=parseProgress(localStorage.getItem(saveKey));
+      if(latest){
+        mergeClears(latest);
+        if(progress.done.length>latest.done.length){
+          localStorage.setItem(saveKey,JSON.stringify({...latest,done:progress.done}));
+        }
+        savedOK=true;
+      }
+    }catch{savedOK=false}
+  }
+  const count=panel.querySelector("[data-cleared]");
+  if(!layer.hidden&&count){
+    count.textContent=progress.done.length;
+    for(const btn of panel.querySelectorAll(".levels button")){
+      const id=btn.dataset.do.slice("select".length);
+      if(progress.done.includes(id)&&!btn.querySelector("b"))btn.insertAdjacentHTML("beforeend","<b>✓</b>");
+    }
+  }
+});
+function saveNote(win){
+  if(!savedOK)return '<p class="saveNote failed" role="alert">保存できませんでした。<br>ブラウザのサイトデータの設定をご確認ください。</p>';
+  return '<p class="saveNote" role="status">'+(win?"✓ このブラウザにクリア記録を保存しました":"このブラウザに自動保存")+"</p>";
+}
 // SIGNAL 1080 — two beats per passenger spacing. Audio time is independent of FPS.
 const tick=CRUISE/8000;
 function signalSynth(ac,out){
@@ -1748,7 +1798,7 @@ function modal(type,page=level/10n){
   }else if(type==="levels"){
     title="レベル選択";
     const first=page*10n,range=(first+1n)+" 〜 "+(first+10n);
-    html='<p class="summary">クリア済み '+progress.done.length+' 面　•　レベル無制限</p>';
+    html='<p class="summary">クリア済み <span data-cleared>'+progress.done.length+'</span> 面　•　レベル無制限</p>'+saveNote(false);
     html+='<div class="levels">'+Array.from({length:10},(_,idx)=>{
       const i=first+BigInt(idx),number=String(i+1n);
       actions["select"+i]=()=>start(i);
@@ -1772,7 +1822,7 @@ function modal(type,page=level/10n){
   }else{
     dismiss=false;
     title="レベル "+(level+1n)+" クリア！";
-    html='<div class="stars" aria-hidden="true">★★★</div><p>'+buses.length*9+'人、全員乗車しました！</p>'+
+    html='<div class="stars" aria-hidden="true">★★★</div><p>'+buses.length*9+'人、全員乗車しました！</p>'+saveNote(true)+
       button("next","次のレベルへ","gold")+button("levels","レベル選択")+button("restart","もう一度遊ぶ");
   }
   if(dismiss)html+='<button class="btn close" data-do="close" aria-label="閉じる">×</button>';
