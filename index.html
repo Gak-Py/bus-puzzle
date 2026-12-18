@@ -16,17 +16,20 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 button:focus-visible{outline:4px solid #fc8d27;outline-offset:4px}
 svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 header,footer{position:absolute;display:flex;align-items:center;justify-content:space-between;left:21px;right:21px}
-header{top:16px;left:71px;right:71px}footer{bottom:29px;gap:16px;left:28px;right:28px}
+header{top:16px;left:71px;right:71px;gap:9px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+footer{bottom:29px;gap:16px;left:28px;right:28px}
 .btn,.meter{display:flex;align-items:center;justify-content:center;gap:7px;min-height:54px;background:linear-gradient(white 20%,#eef7ff 92%);border-radius:19px;border:3px solid #2f5279;box-shadow:inset 0 -4px #c9e1f4,0 4px #264968,0 7px 0 #22395426;font-weight:900;letter-spacing:.02em;padding:0 14px 3px}
 .btn:active{transform:translateY(3px);box-shadow:inset 0 -3px #22395424,0 2px #294969}
 .btn:disabled{cursor:default;color:#94a9be}
 .blue{background:linear-gradient(#4ebaff,#1683ed 80%);box-shadow:inset 0 4px #8adedf88,inset 0 -5px #156bd8,0 4px #214672,0 8px #233e5824;color:white;text-shadow:0 2px 1px #225994}
-#settings{padding:0;width:55px}
-#stage{position:absolute;left:143px;transform:translateX(-50%);font-size:21px;width:153px;border-radius:22px;gap:5px;min-height:57px;padding:0 6px 3px;white-space:nowrap}
-#stage:active{transform:translate(-50%,3px)}
-#stage svg{width:19px;stroke-width:3.8}
-.meter{width:108px;min-height:45px;border-radius:24px;font:bold 17px Arial,sans-serif;letter-spacing:-.5px;padding:0 5px 2px;gap:4px}
-.meter svg{width:26px;color:#198af7;fill:currentColor;stroke:none}
+header .btn{min-height:51px}
+#settings{padding:0;width:51px;position:relative}
+#settings::after{content:"";position:absolute;inset:-3px}
+#settings svg{width:27px;height:27px}
+#stage{flex:1;min-width:0;font-size:19px;border-radius:20px;gap:3px;padding:0 5px 3px}
+#stage svg{width:16px;flex:none;stroke-width:3.8}
+.meter{width:103px;min-height:42px;border-radius:24px;font:bold 16px Arial,sans-serif;letter-spacing:-.5px;padding:0 5px 2px;gap:4px}
+.meter svg{width:23px;color:#198af7;fill:currentColor;stroke:none}
 footer .btn{flex:1;height:61px;font-size:17px;white-space:nowrap;padding:0 5px 3px;gap:5px}
 footer svg{width:27px;height:27px}
 .gold{background:linear-gradient(#ffe964,#ffbd25);box-shadow:inset 0 4px #fff595,inset 0 -5px #fba231,0 4px #28476a,0 8px #274a6526}
@@ -1838,7 +1841,7 @@ function inform(text,ms=1700){
 function refresh(){
   const number=String(level+1n);
   $("#stage span").textContent=(number.length<=5?"レベル ":"Lv. ")+number;
-  $("#stage").style.fontSize=number.length<=3?"21px":number.length<=7?"17px":"14px";
+  $("#stage").style.fontSize=number.length<=3?"":number.length<=7?"17px":"14px";
   $("#stage").ariaLabel="レベル "+number+"、レベル選択";
   $("#count").textContent=state.boarded+"/"+buses.length*9;
   $("#undo").disabled=!historyStack.length;
