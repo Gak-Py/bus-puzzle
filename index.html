@@ -65,10 +65,21 @@ h1{overflow-wrap:anywhere}
 .rules{font-size:15px;text-align:left;padding:14px 14px 14px 34px;border-radius:18px;background:#e6f2fc;line-height:1.65}
 li+li{margin-top:8px}
 .stars{font:900 48px Arial;color:#ffcb25;-webkit-text-stroke:2px #da7813;letter-spacing:4px;text-shadow:0 4px #efa639;margin-bottom:12px}
-.skins{display:flex;gap:10px}
-.skins .btn{flex:1;font-size:15px;margin:0;min-height:48px;padding:0 2px 3px;gap:3px}
-.skins [aria-pressed=true]::before{content:"✓";font:900 17px Arial}
+.skins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.skins .btn{position:relative;flex-direction:column;font-size:clamp(10px,3.1vw,13px);letter-spacing:0;margin:0;min-height:85px;padding:3px 0 8px;gap:0;border-radius:16px;white-space:nowrap}
+.skins canvas{position:static;width:68px;height:46px}
+.skins [aria-pressed=true]::before{content:"✓";position:absolute;right:-5px;top:-6px;background:#076fc1;color:white;border-radius:50%;border:2px solid white;width:20px;font:900 14px/20px Arial}
 .skins [aria-pressed=true]{outline:3px solid #16aaff;outline-offset:1px}
+.skins .zoo,.cyber .skins .zoo{background:linear-gradient(#fff7c2,#ffba56);color:#613918;border-color:#97542b;text-shadow:none;box-shadow:inset 0 -4px #ed9441,0 3px #633b24}
+body.animal{background:#84d790;color:#513827}
+.animal .btn:not(.day,.night,.zoo),.animal .meter{border-color:#603e2e;background:linear-gradient(#fffdf0,#ffedc8);box-shadow:inset 0 -4px #efcc94,0 4px #533524,0 7px #452c2426}
+.animal .btn.blue{background:linear-gradient(#37c5ad,#008a7b);box-shadow:inset 0 3px #a1f7db94,inset 0 -5px #007366,0 4px #503326;text-shadow:0 2px #086b5c}
+.animal .btn.gold{background:linear-gradient(#ffe36b,#ffac34);box-shadow:inset 0 -5px #ee8624,0 4px #533524}
+.animal .panel{background:#fffaed;border-color:#603e2e;box-shadow:inset 0 -6px #f8e0b1,0 7px #533524}
+.animal .mixer,.animal .rules{background:#f1f7e1;color:#304e3a}
+.animal #tip{background:#503929;gap:6px}
+.animal #tip img{width:26px;height:26px;margin:-3px 0}
+.animal .meter svg{color:#008877}
 .skinTitle{margin:0 0 10px;font-size:15px;line-height:1.4}
 .skins .day{background:linear-gradient(145deg,#f3ffec,#abe788);color:#205537;box-shadow:inset 0 -4px #80ce70,0 3px #224e4a}
 .skins .night{color:#fff;background:linear-gradient(145deg,#075877,#301665 60%,#982493);box-shadow:inset 0 -4px #361654,0 3px #19214c;text-shadow:0 0 6px #cb59ff}
@@ -159,11 +170,14 @@ const SAMPLE = [3,"00062 10011 20322 40352 60141 80162 11343 41072 51011 61062 7
 const $ = s => document.querySelector(s);
 const canvas=$("#game"),ui=$("#ui"),layer=$("#layer"),panel=$(".panel"),tip=$("#tip");
 const graphicsKey="bus-plaza-graphics";
-let cyber=false;
+let cyber=false,animal=false;
 function setGraphics(name,remember=false){
+  // "default" was the explicit daytime choice before the animal theme.
   cyber=name==="cyber";
+  animal=!cyber&&name!=="classic"&&name!=="default";
   document.body.classList.toggle("cyber",cyber);
-  document.querySelector('meta[name="theme-color"]').content=cyber?"#080a25":"#81d976";
+  document.body.classList.toggle("animal",animal);
+  document.querySelector('meta[name="theme-color"]').content=cyber?"#080a25":animal?"#84d790":"#81d976";
   if(!remember)return;
   try{localStorage.setItem(graphicsKey,name)}catch{}
   const url=new URL(location.href);
@@ -173,8 +187,8 @@ function setGraphics(name,remember=false){
   }
   walkers.clear();hide();refresh();setup();
 }
-let preferredGraphics="default";
-try{preferredGraphics=localStorage.getItem(graphicsKey)||"default"}catch{}
+let preferredGraphics;
+try{preferredGraphics=localStorage.getItem(graphicsKey)}catch{}
 setGraphics(new URLSearchParams(location.search).get("theme")||preferredGraphics);
 let ctx=canvas.getContext("2d"),back=document.createElement("canvas"),scale,left,topY,ratio,X0,X1,Y0,Y1;
 const PI=Math.PI,TAU=PI*2, clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
@@ -182,12 +196,14 @@ const palette=[
   ["青","#298fff","#63c6ff","#1675ed","#1144a8"],
   ["赤","#ff5255","#ff9283","#ee3540","#b32940"],
   ["黄","#ffca16","#ffed72","#ffb00c","#d77712"],
+  ["白","#fffefa","#ffffff","#d4e0ee","#38445b"],
   ["緑","#33d675","#88f787","#0fbb68","#078456"],
   ["紫","#ab75ff","#d0a3ff","#8956e7","#6336a6"],
   ["オレンジ","#ff8628","#ffb968","#f86b18","#be4816"],
   ["水色","#13d8e8","#80ffff","#05b9ce","#08718e"],
   ["ピンク","#ff72c9","#ffb4ef","#ee4aaf","#b12386"]
 ];
+const species=["ペンギン","インコ","キリン","パンダ","カエル","フクロウ","キツネ","ゾウ","ウサギ"];
 const dirs=[[0,-1],[1,0],[0,1],[-1,0]];
 const dirNames=["上","右","下","左"];
 const font="Arial,'Yu Gothic UI',sans-serif";
@@ -298,6 +314,10 @@ function stop(x,y){
   oval(3,2,14,5,"#304c7338");
   box(-8,-6,16,9,4,"#465c75");box(-4,-49,8,47,3,"#456988");
   box(-3,-47,3,42,1,"#a7cfdb");
+  if(animal){
+    oval(0,-55,20,20,"#117e6b",cream,3);
+    paw(0,-55,0,1.2,cream);end();return;
+  }
   box(-19,-74,38,41,11,"#194887");box(-19,-76,38,39,10,"#198bef","#fff",3);
   box(-11,-68,22,21,4,"white");
   box(-8.5,-65,17,9,2,"#3189dd");
@@ -313,6 +333,15 @@ function shelter(x,y){
   bench(0,-3,1.03);
   for(const a of [-47,41]){
     box(a,-54,7,63,3,"#456488");box(a,-49,3,54,1,"#98bdd2");
+  }
+  if(animal){
+    box(-56,-71,112,35,9,"#c16c35","#834020",2);
+    for(let i=0;i<7;i++){
+      const x=-56+i*16;
+      box(x,-71,16,33,5,i%2?cream:"#ff7642");
+      oval(x+8,-39,8,7,i%2?"#ffedb6":"#e85228");
+    }
+    end();return;
   }
   box(-56,-66,112,32,9,"#3469a7");
   box(-56,-71,112,31,8,shade(-71,31,"#99eaff","#52bef9","#3b94eb"),"#3477b8",2);
@@ -382,7 +411,7 @@ function route(){
 // Night terminal. All city lighting is baked into the cached background.
 const neon=[
   ["#4296ff","#2465f5","#132b94"],["#ff505a","#ef2340","#9a0d37"],
-  ["#ffdf3f","#ffc11b","#ab6106"],["#41fb91","#05c966","#00634c"],
+  ["#ffdf3f","#ffc11b","#ab6106"],["#ffffff","#d2dcec","#63749b"],["#41fb91","#05c966","#00634c"],
   ["#bc78ff","#903df5","#49218e"],["#ff983e","#ff7215","#a63609"],
   ["#2deafc","#00c5dc","#016383"],["#ff73d8","#f835af","#8e176c"]
 ];
@@ -625,6 +654,37 @@ function nightBus(x,y,b,angle,s,d,atBay){
   end();
 }
 
+function paw(x,y,r,s,col){
+  at(x,y,r,s);
+  oval(0,3.5,6.8,5.5,col);
+  for(const k of [-1,1]){
+    oval(7*k,-2,2.5,3,col);oval(2.8*k,-6,2.4,3.2,col);
+  }
+  end();
+}
+function zooPark(){
+  // A line of pennants above the level controls, clear of both queues.
+  const sag=x=>Math.min(0,Y0+80)-.00072*(x-240)**2;
+  for(let x=72,i=0;Y0<-48&&x<408;x+=24,i++){
+    const y=sag(x),v=sag(x+24);
+    line([x,y,x+24,v],"#754439",2.5);
+    line([x+2,y,x+12,(y+v)*.5+16,x+22,v,x+2,y],"#ffefbe",1.3,["#ef5741","#ffca30","#159c97","#fff6c8"][i%4]);
+  }
+  for(const side of [-1,1]){
+    at(240,0);ctx.scale(side,1);
+    if(X1>582){
+      tree(388,469,1.46);tree(492,530,1.4,1);
+      at(399,533,0,4.5);animalWalker(0,0,side===1?2:3,0,-1,false);end();
+      fence(331,568,7);hedge(347,575,3);flowers(339,570);
+    }
+    for(let j=0;j<3;j++)paw(165+j*20,866-j*8+(j%2)*15,.7,.82,"#b984494d");
+    end();
+  }
+  box(193,168,94,27,10,"#89512d","#633d27",1.5);
+  box(193,165,94,26,10,shade(165,26,"#cc8648","#975029"),"#673b26",1.5);
+  for(const x of [207,273])paw(x,178,x===207?-.25:.25,.7,"#ffe59e");
+  label("ZOO",240,179,19,cream);
+}
 function landscape(){
   randSeed=1120;
   if(cyber){nightCity();return}
@@ -653,7 +713,7 @@ function landscape(){
   tree(26,84,.87,1);flowers(66,73);flowers(313,75);
   if(!dual){tree(61,151,1.1,1);hedge(4,168,5);flowers(28,164)}
   route();paint(null,"#47637455",83);route();paint(null,"#fdf4da",79);
-  route();paint(null,"#c8aa95",71);route();paint(null,"#808ba7",67);
+  route();paint(null,"#c8aa95",71);route();paint(null,animal?"#839795":"#808ba7",67);
   ctx.setLineDash([11,12]);route();paint(null,"#d9def699",2);ctx.setLineDash([]);
   hedge(197,180,6);flowers(194,174);flowers(250,173);
   for(const side of [0,1]){
@@ -669,8 +729,8 @@ function landscape(){
   const yEnd=Math.max(949,Y1+35);
   box(-42,358,564,yEnd-358,44,"#3f805f55");
   box(-38,352,556,yEnd-355,44,"#fff4de","#cfa98b",2);
-  box(-28,355,536,yEnd-354,38,"#a2adc2");
-  box(-25,363,530,yEnd-364,34,shade(374,510,"#d6dfee","#c2cee3"));
+  box(-28,355,536,yEnd-354,38,animal?"#c8a076":"#a2adc2");
+  box(-25,363,530,yEnd-364,34,animal?shade(374,510,"#faeac7","#f0d6a3"):shade(374,510,"#d6dfee","#c2cee3"));
   for(let i=0;i<=cols;i++)line([origin+i*cell,456,origin+i*cell,768],"#abbad135",1.4);
   for(let i=0;i<=rows;i++)line([origin,456+i*cell,480-origin,456+i*cell],"#abbad135",1.4);
   for(let i=0;i<460;i++){
@@ -691,8 +751,8 @@ function landscape(){
   box(X0,281,X1-X0,117,0,"#35466d35");
   box(X0,277,X1-X0,116,0,"#fff7de");
   box(X0,281,X1-X0,108,0,"#48556e");
-  box(X0,285,X1-X0,101,0,shade(285,101,"#616c86","#6d7891"));
-  box(206.5,267,67,24,0,"#808ba7");
+  box(X0,285,X1-X0,101,0,animal?shade(285,101,"#526765","#657872"):shade(285,101,"#616c86","#6d7891"));
+  box(206.5,267,67,24,0,animal?"#839795":"#808ba7");
   for(let x=212;x<=268;x+=11)box(x,275,7,14,1,"#fff9df");
   for(let s of [-1,1]){
     at(240,0);ctx.scale(s,1);
@@ -704,6 +764,7 @@ function landscape(){
   }
   for(let x of [30,449])for(let d of [-5,6])line([x+d-5,326,x+d+2,334,x+d-5,342],"#fffae2",4.5);
   for(let x of [-194,595]){fence(x,414,5);hedge(x,423,5)}
+  if(animal)zooPark();
   if(Y1>900){
     box(-25,892,530,9,4,"#abb7c9");
     box(-25,896,530,12,4,"#fff3dc");
@@ -714,12 +775,150 @@ function landscape(){
   }
 }
 
+// One portrait per species, shared by the walkers, roof badges and status bar.
+const ink="#252439",cream="#fff8de",peach="#ff9687";
+function animalFace(c,look=0,blink=false,sway=0){
+  const [,main,hi,mid,deep]=palette[c],panda=c===3;
+  const outline=panda?ink:deep;
+  const fur=shade(-8,16,hi,main,main,mid);
+  for(const side of [-1,1]){
+    at(0,0);ctx.scale(side,1);
+    if(c===2){
+      oval(7.6,-5,3.1,2.3,main,deep,.8);
+      oval(8,-5,1.6,1,"#bf6a23");
+      line([3,-5,4,-10],"#a85721",1.8);oval(4,-10,1.65,1.6,"#884322");
+    }else if(panda){
+      oval(6.7,-5.6,3.9,3.8,ink);oval(6.5,-6,2,1.8,"#49485c");
+    }else if(c===4){
+      oval(4.9,-5.4,4,4.4,hi,deep,.85);
+    }else if(c===5||c===6){
+      line([2,-6,8.7,-10,8.3,-.5,2,-6],deep,.9,main);
+      line([4,-5.5,7.5,-8.1,7,-3],null,0,c===6?"#944023":"#703cb7");
+    }else if(c===7){
+      oval(7.1,-.4,4.4+sway*.45,6.5,hi,deep,.85);oval(8.3,0,2.6+sway*.4,4.4,"#14a8cd");
+    }else if(c===8){
+      at(4.3,-7,.24+sway*.2);
+      oval(0,0,2.9,5.7,main,deep,.8);oval(0,-.5,1.4,3.7,cream);end();
+    }
+    end();
+  }
+  if(c===1){
+    line([-4,-5,-6,-10,0,-8,2,-11,5,-5],deep,.8,main);
+  }
+  const w=c===7?7.5:9;
+  oval(0,.5,w,7.5,outline);
+  oval(0,0,w,7.45,fur,outline,.75);
+  if(c===2){
+    for(const k of [-1,1])oval(k*7,-1.8,1.65,2.1,"#ae531d");
+    oval(-1,-5.1,2,1.3,"#bc6022");
+  }
+  if(c===0||c===6||c===4){
+    oval(0,3.7,6.7,3.3,cream);
+    if(c!==4)for(const k of [-1,1])oval(k*3.1+look,1.8,c===6?4.9:4,4.6,cream);
+  }
+  at(look*1.2,0);
+  const eyeY=c===4?-5:c===5?-.5:.4,eyeX=c===4?4.8:c===5?3.95:3.5;
+  for(const k of [-1,1]){
+    const x=k*eyeX;
+    if(panda){
+      at(x,.6,k*-.47);oval(0,0,2.8,3.4,ink);end();
+    }else if(c===5||c===4){
+      oval(x,eyeY,c===5?4:2.85,c===5?4.3:3.1,cream);
+    }else if(c===1)oval(x,.8,3.2,3.4,cream);
+    if(blink)line([x-1.3,eyeY+.4,x,eyeY-.5,x+1.3,eyeY+.4],panda?"white":ink,.94);
+    else{
+      const radius=c===5?2.45:1.38;
+      oval(x,eyeY,radius,radius+.34,ink);
+      oval(x-.45,eyeY-.64,panda?.81:.55,panda?.81:.55,"white");
+    }
+    if(c!==5&&c!==1)oval(k*5.7,c===4?1:3.4,1.3,.8,peach);
+  }
+  if(c===0||c===1||c===5){
+    const y=c===5?1:2;
+    line([-2.3,y,0,y+3.4,2.3,y,0,y-1,-2.3,y],"#ae5218",.6,"#ffb323");
+  }else if(c===2){
+    oval(0,4.1,5,2.9,"#ffedab","#d68839",.6);
+    for(const k of [-1,1])oval(k*1.8,3.5,.68,.88,"#884322");
+  }else if(c===7){
+    const trunk=[0,2,sway,6,1+sway*2,8,3+sway*2,7];
+    line(trunk,deep,4.2);line(trunk,main,2.6);
+  }else if(c===4){
+    line([-3,1,-1.5,2.3,1.5,2.3,3,1],ink,.95);
+  }else{
+    if(c===8)oval(0,3.6,3.6,2.3,cream);
+    oval(0,2.7,1.48,1.12,c===8?"#b22f57":ink);
+    line([-1.5,4.4,0,5.1,1.5,4.4],ink,.75);
+  }
+  end();
+  oval(-2.8,-4.9,2,1,"#ffffff59");
+}
+function makeSprite(w,h,res,draw){
+  const sprite=document.createElement("canvas"),screen=ctx;
+  sprite.width=w*res;sprite.height=h*res;
+  ctx=sprite.getContext("2d");ctx.scale(res,res);ctx.lineJoin=ctx.lineCap="round";
+  draw();ctx=screen;
+  return sprite;
+}
+const portraits=species.map((_,c)=>makeSprite(26,26,4,()=>{
+  at(13,15);animalFace(c);end();
+}));
+const icons=portraits.map(p=>p.toDataURL());
+function badge(c,x,y,s){
+  ctx.drawImage(portraits[c],x-13*s,y-15*s,26*s,26*s);
+}
+// Each cycle animates in place. Route positions and boarding clocks stay identical.
+const gaitMs=[680,330,740,890,820,1050,440,1160,510];
+const frames=16;
+function animalWalker(x,y,c,phase,face,blink){
+  const [,main,hi,mid,deep]=palette[c],paws=c===3?ink:c<2?"#ef9125":deep;
+  const stride=Math.sin(phase),lift=Math.abs(stride),flap=Math.cos(phase);
+  const flying=c===1||c===5,hopping=c===4||c===8;
+  let roll=0,bob=0,step=stride*1.5,stretch=1,neck=0;
+  switch(c){
+    case 0: roll=stride*.24;bob=lift*1.4;break; // waddle
+    case 1: bob=3.8-1.45*flap;roll=.1*stride;break;
+    case 2: neck=1.5*lift;roll=.07*stride;step*=1.4;break;
+    case 3: roll=.14*stride;bob=lift*.85;break;
+    case 4: bob=6*Math.max(0,stride);stretch=1+.16*stride;break;
+    case 5: bob=4-1.2*flap;roll=.08*stride;break;
+    case 6: bob=2*lift;roll=.09*stride;step*=1.4;break;
+    case 7: roll=.08*stride;bob=lift*.5;break;
+    case 8: bob=4.5*(1-flap)/2;stretch=1+.1*stride;break;
+  }
+  at(x,y);
+  oval(.5,7.8,8.2-bob*.5,2.5-bob*.16,bob>2?"#34233330":"#3423334d");
+  at(0,-bob,roll);ctx.scale(1/Math.sqrt(stretch),stretch);
+  if(c===6){
+    at(face>0?-5:5,4,(face>0?-1:1)*(.75+stride*.35));
+    oval(0,-3,2.9,6,main,deep,.7);oval(0,-7,2.55,2.95,cream);end();
+  }
+  for(const k of [-1,1]){
+    if(flying){
+      at(5*k,1);ctx.scale(k*.8,1);
+      ctx.rotate(c===1?-.95*stride:.23-.57*Math.max(0,stride));
+      oval(4,0,5.4,3,mid,deep,.8);
+      for(let j=0;j<3;j++)oval(8-j*1.9,j*1.55-1,2.25,1.3,j===0?hi:main,deep,.45);
+      end();
+      oval(k*2.7,6,1.9,1.35,"#ee9129");
+    }else{
+      const foot=hopping?6.5+Math.max(0,stride)*2:6.8+k*step;
+      oval(k*(hopping?4.7:3.7),foot,c===0||hopping?3.3:2.5,2.15,paws);
+      oval(k*(c===0?7.1:6.2),2-(hopping?stride:k*step),2.5,c===0?4.4:3.2,c===3?ink:mid,deep,.6);
+    }
+  }
+  oval(0,2,5.9,5.6,main,deep,.7);
+  oval(0,4,3.7,2.9,c===2?"#ffe682":cream);
+  at(0,-4.4-neck,c===2?stride*.13:0,c===7?.82:.93);
+  animalFace(c,face,blink,stride);
+  end();end();end();
+}
+
 // Toy buses use separate roof and body silhouettes to keep the arrow facing the road.
-function arrow(x,y,dir,s=1){
+function arrow(x,y,dir,s=1,white=false){
   at(x,y,dir*PI/2,s);
   for(let i=1;i>=0;i--){
     at(0,i*2);
-    line([-5,14,-5,-1,-11,-1,-11,-4,0,-15,11,-4,11,-1,5,-1,5,14,-5,14],i?"#222e534f":"#25375355",i?4:2,"#fffefa");
+    line([-5,14,-5,-1,-11,-1,-11,-4,0,-15,11,-4,11,-1,5,-1,5,14,-5,14],i?"#222e534f":animal?"#273044a8":"#25375355",i?4:2,white?"#29374a":"#fffefa");
     end();
   }
   end();
@@ -734,7 +933,19 @@ function seats(x,y,n){
   box(x-w/2,y-10,w,19,6,"#21395bed","#ffffffce",1);
   label(n,x,y,15,"#fff");
 }
-function bus(x,y,b,angle=0,s=1,d=b.d,atBay=false){
+// Keep the centre of the roof clear for the direction and the capacity.
+function markings(c,w,h){
+  if(c===2){
+    for(let x=9;x<w-4;x+=16)for(let y=7;y<h-3;y+=15){
+      oval(x+(y%2?0:3),y,4.8,3.9,"#b2591caa");
+    }
+  }else{
+    const color=c===3?ink:"#ffffff78";
+    for(const x of [5,w-5])for(const y of [5,h-5])
+      oval(x,y,4.3,4.3,color);
+  }
+}
+function bus(x,y,b,angle=0,s=1,d=b.d,atBay=false,load=0){
   if(cyber){nightBus(x,y,b,angle,s,d,atBay);return}
   at(x,y,angle,s);
   const [,main,light,mid,dark]=palette[b.c],horizontal=d%2,mini=b.len===1;
@@ -760,12 +971,17 @@ function bus(x,y,b,angle=0,s=1,d=b.d,atBay=false){
     box(-a,-24,w,28,8,shade(-24,28,light,main,main,mid),dark,1);
     box(3-a,-22,w-6,23,6,null,"#ffffff53",1.6);
     box(6-a,-20,w-21,2.3,1,"#ffffff60");
+    if(animal&&!mini){at(-a,-24);markings(b.c,w,28);end()}
     if(!mini){
       box(a-10,-19,8,18,3,"#294467");box(a-9,-18,3,15,1.5,"#78b7db");
     }
     if(d===3)ctx.scale(-1,1);
     const dir=d===3?-1:1;
-    arrow(dir*(mini?9:5),-9.8,d,mini?.61:1.02);
+    if(animal){
+      if(mini)badge(b.c,0,10,.76);
+      else badge(b.c,dir*(b.len===3?-15:-8),-9,b.len===3?1.32:.98);
+    }
+    arrow(dir*(mini?9:animal?a-28:5),-9.8,d,mini?.61:1.02,b.c===3);
     seats(-dir*(mini?10:a-(b.len===3?23:17)),-10,b.capacity);
   }else{
     box(-20,a-12,9,14,4,"#263754");box(11,a-12,9,14,4,"#263754");
@@ -777,36 +993,45 @@ function bus(x,y,b,angle=0,s=1,d=b.d,atBay=false){
     box(-6,a-9,12,3,1,"#fff0b8");
     box(-22,-a,44,h-20,8,shade(-a,h-20,light,main,main,mid),dark,1);
     box(-19.5,2.5-a,39,h-25,6,null,"#ffffff55",1.6);
+    if(animal&&!mini){at(-22,-a);markings(b.c,44,h-20);end()}
     if(!d&&!mini){
       glass(-16,2-a,32,7);
       box(-14,3-a,17,2.4,1,"#88cce4");
     }
-    arrow(0,mini?-10:d===0?-19:1,d,mini?.65:1.1);
-    if(!atBay)seats(0,mini?11:d===0?a-34:14-a,b.capacity);
+    if(animal&&atBay){
+      badge(b.c,0,-9,mini?1.5:1.88);
+      for(let k=0;k<3&&k*3<load;k++)badge(b.c,(k-1)*11,a-16,.57);
+    }else if(animal){
+      if(mini)badge(b.c,-10,-9,.91);
+      else badge(b.c,0,d===0?19-a:a-31,b.len===3?1.45:1);
+      arrow(mini?9:0,mini?-10:d===0?-6:-12,d,mini?.65:b.len===3?1.18:.82,b.c===3);
+    }else arrow(0,mini?-10:d===0?-19:1,d,mini?.65:1.1,b.c===3);
+    if(!atBay)seats(0,mini?11:d===0?a-(animal?31:34):(animal?12:14)-a,b.capacity);
   }
   end();
 }
 function parked(i,id,load){
   const b=buses[id],x=bayX(i);
-  bus(x,330,b,-.18,.78,0,true);
+  bus(x,330,b,-.18,.78,0,true,load);
   box(x-26,363,52,23,cyber?4:9,cyber?"#080d27":"#203956",cyber?neon[b.c][0]:"#fff",1.6);
   label(load+"/"+b.capacity,x,375,16,"white");
 }
 const walkers=new Map();
-function passenger(x,y,c,walk,face,s){
-  const step=Math.round(walk),look=Math.round(face);
-  const key=(c*5+step+2)*3+look;
+function passenger(x,y,c,walk,face,s,blink){
+  const step=animal?Math.floor(walk*frames)%frames:Math.round(walk),look=Math.round(face);
+  const key=((c*frames+step)*3+look)*2+Number(blink);
   if(!walkers.has(key)){
-    const sprite=document.createElement("canvas"),screen=ctx;
-    sprite.width=72;sprite.height=90;
-    ctx=sprite.getContext("2d");ctx.scale(3,3);
-    paintWalker(12,16,c,step,look);ctx=screen;
-    walkers.set(key,sprite);
+    const pose=animal?step*TAU/frames:step;
+    walkers.set(key,makeSprite(32,38,3,()=>paintWalker(16,25,c,pose,look,blink)));
   }
-  ctx.drawImage(walkers.get(key),x-12*s,y-16*s,24*s,30*s);
+  ctx.drawImage(walkers.get(key),x-16*s,y-25*s,32*s,38*s);
 }
-function paintWalker(x,y,c,walk,face){
+function paintWalker(x,y,c,walk,face,blink){
+  if(animal){animalWalker(x,y,c,walk,face,blink);return}
   if(cyber){nightWalker(x,y,c,walk,face);return}
+  classicWalker(x,y,c,walk,face);
+}
+function classicWalker(x,y,c,walk,face){
   const [,col,hi,mid,deep]=palette[c];
   at(x,y);
   oval(1,6.6,8.4,3.6,"#1f264544");
@@ -850,7 +1075,12 @@ const rowPhase=row=>(row-1)/3;
 const across=j=>(j%3-1)*17.8;
 function crowd(ring,heads,phase,event,elapsed,now){
   const people=[];
-  const walking=(i,j)=>reduced.matches?0:1.45*Math.sin(now*.016+i*2+j*1.3);
+  const walking=(i,j,c,moving=true)=>{
+    if(reduced.matches)return 0;
+    if(animal)return moving||c===1||c===5?now/gaitMs[c]+i*.17+j*.12:0;
+    return moving?1.45*Math.sin(now*.016+i*2+j*1.3):0;
+  };
+  const blinking=(i,j)=>animal&&!reduced.matches&&(now+i*731+j*1349)%3900<105;
   const refill=event?.refill?clamp((elapsed-event.walk+90)/event.refill):0;
   for(let row=0;row<ROWS;row++){
     if(ring[row]<0)continue;
@@ -863,9 +1093,10 @@ function crowd(ring,heads,phase,event,elapsed,now){
         const t=clamp((elapsed-order*event.stagger)/event.travel);
         if(t===1)continue;
         [x,y,f]=crosswalkPath(3*row+j,event.bay,t);
+        if(animal&&!reduced.matches)y-=10*Math.sin(PI*t);
         size*=1-.2*t-.5*t**5;
       }
-      people.push([x,y,ring[row],walking(row,j),f,size]);
+      people.push([x,y,ring[row],walking(row,j,ring[row]),f,size,blinking(row,j)]);
     }
   }
   for(const side of sides()){
@@ -884,7 +1115,7 @@ function crowd(ring,heads,phase,event,elapsed,now){
           x=sx+(tx-sx)*u;y=sy+(ty-sy)*u;f+=(tf-f)*u;
         }
         if(y<Y0-12)continue;
-        people.push([x,y,q[i],refill&&arrivals.length?walking(i,j):0,f,.88]);
+        people.push([x,y,q[i],walking(i,j,q[i],refill&&arrivals.length),f,.88,blinking(i+side*17,j)]);
       }
     }
   }
@@ -908,7 +1139,7 @@ function bays(){
       label(i+1,0,2,24,"#82bef1ae");end();continue;
     }
     box(-26,-41,52,84,7,"#38436533","#f5f8ff",3.2);
-    box(-12,-42,24,4,0,"#6b768f");
+    box(-12,-42,24,4,0,animal?"#566966":"#6b768f");
     label(i+1,0,2,24,"#c4d0e3a6");
     end();
   }
@@ -1247,7 +1478,7 @@ function difficulty(number,rnd){
     49+Math.floor(Number(number%10n)/2);
   const target=n>100?(number%10n===0n?54:count+rnd(2)):count;
   const [width,height]=target<=24?[8,6]:target<=32?[8,8]:target<=40?[10,8]:target<=44?[11,8]:[12,9];
-  return {width,height,count:target,colors:n<22?6:n<37?7:8,
+  return {width,height,count:target,colors:n<22?6:n<37?7:n<=50?8:9,
     opening:n<22?10:n<37?9:n<51?8:n<80?7:5+rnd(3)};
 }
 function lot(cars,width,height){
@@ -1561,16 +1792,20 @@ function solution(initial,initialPhase=.5,budget=Infinity){
   }
   return visit(initial,initialPhase);
 }
+function colorIcon(c){
+  if(animal)return '<img src="'+icons[c]+'" alt="'+species[c]+'" title="'+species[c]+'">';
+  return '<i title="'+palette[c][0]+'" style="background:'+(cyber?neon[c][0]:palette[c][1])+'"></i>';
+}
 function showTip(){
   let message=notice;
   if(!message&&pending){
     const c=state.ring[pending.row];
-    message='<i style="background:'+(cyber?neon[c][0]:palette[c][1])+'"></i>'+palette[c][0]+"の人が横断歩道に来たら乗車";
+    message=colorIcon(c)+(animal?species[c]:palette[c][0]+"の人")+"が横断歩道に来たら乗車";
   }
   if(!message&&highlight)message="光っているバスをタップ！";
   if(!message&&state.mask){
-    const colors=firstColors(state).sort().map(c=>'<i title="'+palette[c][0]+'" style="background:'+(cyber?neon[c][0]:palette[c][1])+'"></i>');
-    if(level===0n && !historyStack.length)message="同じ色のバスをタップ！ 横断歩道で乗車";
+    const colors=firstColors(state).sort().map(colorIcon);
+    if(level===0n && !historyStack.length)message=animal?"どうぶつと同じ色のバスをタップ！":"同じ色のバスをタップ！ 横断歩道で乗車";
     else if(level===0n && historyStack.length===1)message="乗り場の数字は「乗車数／定員」。満員で出発！";
     else message="周回中 "+colors.join("")+"　空き "+state.park.filter(c=>c<0).length+" / "+slots;
   }
@@ -1593,7 +1828,7 @@ function refresh(){
     if(!(state.mask&bit(b.id)))continue;
     const button=document.createElement("button");
     button.style.cssText="left:"+(origin+cell*b.x)+"px;top:"+(456+cell*b.y)+"px;width:"+cell*b.w+"px;height:"+cell*b.h+"px";
-    button.ariaLabel=palette[b.c][0]+"の"+sizeNames[b.len]+"バス、定員"+b.capacity+"人、"+dirNames[b.d]+"向き、"+(canMove(state,b)?"発車可能":"前にバスあり");
+    button.ariaLabel=(animal?species[b.c]+"、":"")+palette[b.c][0]+"の"+sizeNames[b.len]+"バス、定員"+b.capacity+"人、"+dirNames[b.d]+"向き、"+(canMove(state,b)?"発車可能":"前にバスあり");
     button.onclick=()=>choose(b);targets.append(button);
   }
   showTip();redraw();
@@ -1642,7 +1877,7 @@ function undo(){
 }
 function hint(){
   if(anim||dispatchQueue.length)return;
-  if(pending){inform(freeBays()?"空きがあれば同じ色のバスも出せます":"同じ色の人が横断歩道に来るのを待とう");return}
+  if(pending){inform(freeBays()?"空きがあれば同じ色のバスも出せます":"同じ色の"+(animal?"動物":"人")+"が横断歩道に来るのを待とう");return}
   const phase=phaseAt(performance.now());
   const path=solution(state,phase,6000);
   if(!path){
@@ -1729,7 +1964,7 @@ function draw(now){
       const t=clamp((elapsed-event.depart)/205);
       if(t<1){
         ctx.save();ctx.globalAlpha=clamp((1-t)*3);
-        bus(bayX(event.bay)+t*t*315,330-18*Math.sin(t*PI),buses[event.id],-.18+ease(clamp(t*2))*1.75,.78,0,true);end();
+        bus(bayX(event.bay)+t*t*315,330-18*Math.sin(t*PI),buses[event.id],-.18+ease(clamp(t*2))*1.75,.78,0,true,loads[event.bay]);end();
       }
       park[event.bay]=-1;
     }
@@ -1777,7 +2012,8 @@ function modal(type,page=level/10n){
   function button(key,text,theme=""){return '<button data-do="'+key+'" class="btn '+theme+'">'+text+'</button>'}
   if(type==="settings"){
     title="遊び方・設定";
-    actions.day=()=>setGraphics("default",true);
+    actions.zoo=()=>setGraphics("animal",true);
+    actions.day=()=>setGraphics("classic",true);
     actions.night=()=>setGraphics("cyber",true);
     actions.music=()=>{
       progress.music=!musicLevel();
@@ -1793,7 +2029,8 @@ function modal(type,page=level/10n){
       '<details><summary>遊び方</summary><ol class="rules"><li>矢印の先が空いたバスをタップ。定員は小型6人、中型9人、大型12人です。</li><li>乗り場が空いていれば同じ色も続けて出せます。先に着いたバスから順に乗せます。</li><li>下の横断歩道で同じ色のバスに乗り、満員で出発。乗った人数だけ列の先頭から補充します。</li><li>待ち列は同じ色が6人・9人・12人ずつ。レベル6からは左右から入ります。全員乗せるとクリア！</li></ol></details>'+
       button("levels","レベル選択")+button("close","ゲームに戻る","blue");
     html='<p class="skinTitle">グラフィック</p><div class="skins" role="group" aria-label="グラフィック">'+
-      '<button class="btn day" data-do="day" aria-pressed="'+!cyber+'">デフォルト</button>'+
+      '<button class="btn zoo" data-do="zoo" aria-pressed="'+animal+'">アニマル</button>'+
+      '<button class="btn day" data-do="day" aria-pressed="'+(!animal&&!cyber)+'">クラシック</button>'+
       '<button class="btn night" data-do="night" aria-pressed="'+cyber+'">サイバーパンク</button></div>'+html;
   }else if(type==="levels"){
     title="レベル選択";
@@ -1818,7 +2055,7 @@ function modal(type,page=level/10n){
     title="やり直しますか？";html="<p>このレベルを最初から遊びます。</p>"+button("restart","やり直す","blue")+button("close","続ける");
   }else if(type==="full"){
     dismiss=false;title="乗り場がいっぱい！";
-    html="<p>周回中の人が乗れるバスがありません。<br>バスを出す順番を変えてみよう。</p>"+button("undo","1手戻す","blue")+button("restart","やり直す")+button("levels","レベル選択");
+    html="<p>周回中の"+(animal?"動物":"人")+"が乗れるバスがありません。<br>バスを出す順番を変えてみよう。</p>"+button("undo","1手戻す","blue")+button("restart","やり直す")+button("levels","レベル選択");
   }else{
     dismiss=false;
     title="レベル "+(level+1n)+" クリア！";
@@ -1830,6 +2067,13 @@ function modal(type,page=level/10n){
   layer.hidden=false;ui.inert=true;
   panel.querySelectorAll("button").forEach(btn=>btn.onclick=actions[btn.dataset.do]);
   if(type==="settings"){
+    for(const [key,render,c] of [["zoo",animalWalker,3],["day",classicWalker,0],["night",nightWalker,5]]){
+      const sample=makeSprite(68,46,3,()=>{
+        at(34,27,0,1.62);render(0,0,c,0,0,false);end();
+      });
+      sample.setAttribute("aria-hidden","true");
+      panel.querySelector(".skins ."+key).prepend(sample);
+    }
     refreshMixer();
     $("#volume").oninput=e=>{
       progress.volume=Number(e.target.value);

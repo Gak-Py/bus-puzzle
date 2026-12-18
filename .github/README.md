@@ -10,6 +10,23 @@
 
 画面上部のレベル番号を押すと、クリア済みの面にチェックが付き、好きな面に移動できます。歯車からグラフィックと音の設定を変更できます。
 
+## どうぶつのバスのりば
+
+初めて遊ぶときは「アニマル」でスタート。よちよち歩くペンギンや羽ばたくインコを、同じ顔のバスに乗せましょう。バスの矢印は進む方向、数字は定員です。
+
+| 登場レベル | 新しい仲間 |
+| --- | --- |
+| [1](https://gak-py.github.io/bus-puzzle/?theme=animal#1) | 白のパンダ、黄のキリン、青のペンギン、赤のインコ |
+| [4](https://gak-py.github.io/bus-puzzle/?theme=animal#4) | 緑のカエル |
+| [8](https://gak-py.github.io/bus-puzzle/?theme=animal#8) | 紫のフクロウ |
+| [22](https://gak-py.github.io/bus-puzzle/?theme=animal#22) | オレンジのキツネ |
+| [37](https://gak-py.github.io/bus-puzzle/?theme=animal#37) | 水色のゾウ |
+| [51](https://gak-py.github.io/bus-puzzle/?theme=animal#51) | ピンクのウサギ |
+
+左上の歯車から「アニマル」「クラシック」「サイバーパンク」を選べます。プレイ中に切り替えても、バスや乗客の並びはそのままです。以前の「デフォルト」を選んでいた場合は「クラシック」で開きます。
+
+[アニマルで9種類を試す](https://gak-py.github.io/bus-puzzle/?theme=animal#51) · [クラシックで遊ぶ](https://gak-py.github.io/bus-puzzle/?theme=classic#1) · [サイバーパンクで遊ぶ](https://gak-py.github.io/bus-puzzle/?theme=cyber#1)
+
 ## クリア記録
 
 クリアした面、最後に開いたレベル、設定を、遊んだ端末のブラウザに自動保存します。ログインは不要です。途中で閉じた場合は、その面の最初から再開します。
