@@ -185,7 +185,7 @@ function setGraphics(name,remember=false){
     url.searchParams.delete("theme");
     try{history.replaceState(null,"",url)}catch{}
   }
-  walkers.clear();hide();refresh();setup();
+  clearWalkers();hide();refresh();setup();
 }
 let preferredGraphics;
 try{preferredGraphics=localStorage.getItem(graphicsKey)}catch{}
@@ -237,10 +237,17 @@ function label(t,x,y,size,color){
 }
 function setup(){
   const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
   scale=Math.min(w/480,h/880);
   left=w/2-scale*240;topY=h/2-scale*440;
-  ratio=Math.min(3,Math.max(1.25,window.devicePixelRatio));
-  canvas.width=back.width=Math.round(w*ratio);canvas.height=back.height=Math.round(h*ratio);
+  // Bound both full-screen buffers on large, high-density displays.
+  ratio=Math.min(3,Math.max(1.25,window.devicePixelRatio),Math.sqrt(3200000/(w*h)));
+  const width=Math.round(w*ratio),height=Math.round(h*ratio);
+  if(canvas.width!==width)canvas.width=back.width=width;
+  if(canvas.height!==height)canvas.height=back.height=height;
+  const resolution=ratio*scale*.88>1.5?2:1.5;
+  if(resolution!==walkerScale){clearWalkers();walkerScale=resolution}
+  paintedState=null;
   ui.style.transform="scale("+scale+") translate(-50%,-50%)";
   X0=-left/scale-20;X1=480-X0;Y0=-topY/scale-20;Y1=880-Y0;
   ctx=back.getContext("2d");setView();landscape();
@@ -1016,20 +1023,33 @@ function parked(i,id,load){
   box(x-26,363,52,23,cyber?4:9,cyber?"#080d27":"#203956",cyber?neon[b.c][0]:"#fff",1.6);
   label(load+"/"+b.capacity,x,375,16,"white");
 }
+// A fixed sheet per colour replaces hundreds of individual canvas buffers.
 const walkers=new Map();
-function passenger(x,y,c,walk,face,s,blink){
-  const step=animal?Math.floor(walk*frames)%frames:Math.round(walk),look=Math.round(face);
-  const key=((c*frames+step)*3+look)*2+Number(blink);
-  if(!walkers.has(key)){
-    const pose=animal?step*TAU/frames:step;
-    walkers.set(key,makeSprite(32,38,3,()=>paintWalker(16,25,c,pose,look,blink)));
-  }
-  ctx.drawImage(walkers.get(key),x-16*s,y-25*s,32*s,38*s);
+let walkerScale=2;
+function clearWalkers(){
+  for(const sheet of walkers.values())sheet.width=0;
+  walkers.clear();
 }
-function paintWalker(x,y,c,walk,face,blink){
-  if(animal){animalWalker(x,y,c,walk,face,blink);return}
-  if(cyber){nightWalker(x,y,c,walk,face);return}
-  classicWalker(x,y,c,walk,face);
+function walkerSheet(c){
+  const count=animal?frames:3,cols=animal?8:3;
+  const paint=animal?animalWalker:cyber?nightWalker:classicWalker;
+  return makeSprite(cols*32,38*(3*count/cols),walkerScale,()=>{
+    for(let step=0;step<count;step++)for(let look=-1;look<=1;look++){
+      const slot=step*3+look+1;
+      paint(slot%cols*32+16,Math.floor(slot/cols)*38+25,c,animal?step*TAU/frames:step-1,look,false);
+    }
+  });
+}
+function passenger(x,y,c,walk,face,s,blink){
+  const step=animal?Math.floor(walk*frames)%frames:Math.round(walk)+1,look=Math.round(face);
+  // Blinks occupy less than 3% of a cycle. Draw them directly instead of
+  // keeping a second set of all the poses resident for the whole session.
+  if(blink){
+    at(x,y,0,s);animalWalker(0,0,c,step*TAU/frames,look,true);end();return;
+  }
+  if(!walkers.has(c))walkers.set(c,walkerSheet(c));
+  const slot=step*3+look+1,cols=animal?8:3,w=32*walkerScale,h=38*walkerScale;
+  ctx.drawImage(walkers.get(c),slot%cols*w,Math.floor(slot/cols)*h,w,h,x-16*s,y-25*s,32*s,38*s);
 }
 function classicWalker(x,y,c,walk,face){
   const [,col,hi,mid,deep]=palette[c];
@@ -1847,7 +1867,7 @@ function choose(b){
     inform("矢印の進路にあるバスを先に動かそう");redraw();return;
   }
   if(anim||dispatchQueue.length){
-    dispatchQueue.push(b);sound([493]);
+    dispatchQueue.push(b);paintedState=null;sound([493]);
     inform("配車待ち "+dispatchQueue.length+"台　・　空き "+freeBays()+" / "+slots);
     redraw();return;
   }
@@ -1868,7 +1888,7 @@ function dispatch(b,now){
 }
 function undo(){
   if(dispatchQueue.length){
-    dispatchQueue.pop();sound([493,392]);inform("配車待ちを1台取り消しました");redraw();return;
+    dispatchQueue.pop();paintedState=null;sound([493,392]);inform("配車待ちを1台取り消しました");redraw();return;
   }
   if(!historyStack.length)return;
   hide();resetEffects();
@@ -1924,11 +1944,7 @@ function update(now){
 function redraw(){
   if(!raf)raf=requestAnimationFrame(now=>{raf=0;draw(now)});
 }
-function draw(now){
-  update(now);
-  ctx.save();ctx.resetTransform();ctx.drawImage(back,0,0);end();
-  bays();
-  if(bump&&now-bump.start>=1150)bump=null;
+function drawLot(now){
   for(const b of buses){
     if(!(state.mask&bit(b.id)))continue;
     let x=b.cx,y=b.cy;
@@ -1951,6 +1967,27 @@ function draw(now){
       oval(u,v,11,11,"#087d67","#fff",2);label(queued+1,u,v+1,14,"#fff");
     }
   }
+}
+// Game states are replaced on each move. Between moves only the crowd
+// changes, so leave the painted parking lot and stationary buses in place.
+let paintedState=null;
+function draw(now){
+  update(now);
+  if(bump&&now-bump.start>=1150)bump=null;
+  const moving=anim?.b||bump||highlight;
+  const full=moving||paintedState!==state;
+  const terminal=full||anim?.event;
+  ctx.save();ctx.resetTransform();
+  if(full)ctx.drawImage(back,0,0);
+  else{
+    const x=terminal?0:Math.max(0,Math.floor((left-12*scale)*ratio));
+    const w=canvas.width-2*x,h=Math.ceil((topY+(terminal?410:275)*scale)*ratio);
+    ctx.drawImage(back,x,0,w,h,x,0,w,h);
+  }
+  end();
+  if(terminal)bays();
+  if(full)drawLot(now);
+  paintedState=moving?null:state;
   let {heads,ring,park,loads}=state,phase=phaseAt(now),event=null,elapsed=0;
   if(anim?.event){
     event=anim.event;phase=0;
@@ -1981,9 +2018,9 @@ function draw(now){
       bus(bayX(slot)-70*(1-t),330+74*(1-t),b,-.18-(1-t)*.65,.78*t,0,true);
     }
   }
-  park.forEach((id,i)=>{if(id!==-1)parked(i,id,loads[i])});
+  if(terminal)park.forEach((id,i)=>{if(id!==-1)parked(i,id,loads[i])});
   crowd(ring,heads,phase,event,elapsed,now);
-  if(anim||bump||highlight||(layer.hidden&&(pending||(!reduced.matches&&state.mask))))redraw();
+  if(anim||(layer.hidden&&(bump||highlight||pending||(!reduced.matches&&state.mask))))redraw();
 }
 canvas.addEventListener("pointerdown",e=>{
   if(e.button!==0||!layer.hidden)return;
@@ -2118,6 +2155,8 @@ document.addEventListener("keydown",e=>{
   if(e.key==="h")hint();
 });
 window.addEventListener("resize",setup);
+canvas.addEventListener("contextrestored",setup);
+back.addEventListener("contextrestored",setup);
 function openLevel(){
   const hash=location.hash.slice(1);
   start(/^\d+$/.test(hash)&&BigInt(hash)>0n?BigInt(hash)-1n:progress.level);
